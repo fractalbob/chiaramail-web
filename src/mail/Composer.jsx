@@ -17,6 +17,7 @@ import { bodyHtml, textToRich, fromEmailHtml, storeRich, richToText, richIsEmpty
 import { cachedContacts, refreshContacts, rememberRecipients } from './contacts.js';
 import { useSignature, signatureBlock } from './signature.js';
 import Icon from './icons.jsx';
+import { Viewer } from './AttachmentCards.jsx';
 
 const MAX_TOTAL = 24 * 1024 * 1024; // what Gmail lets an ordinary email (or a draft) carry
 const MAX_ECS_FILE = backend.MAX_FILE; // ECS attachments skip the email: per-file limit (see storage.rules)
@@ -75,6 +76,7 @@ export default function Composer() {
   const latestRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(null); // % of ECS attachments uploaded
+  const [viewing, setViewing] = useState(null);    // the attached file open in the viewer
   const [error, setError] = useState('');
   const bodyRef = useRef(null);
   const [contacts, setContacts] = useState(() => cachedContacts(me));
@@ -418,7 +420,12 @@ export default function Composer() {
           <ul className="attachments">
             {files.map((f, i) => (
               <li key={i} className="chip">
-                📎 {f.name}
+                <button type="button" className="chip-open" title={t('attOpen', { name: f.name })} aria-label={t('attOpen', { name: f.name })}
+                  onClick={() => setViewing({
+                    k: `compose:${i}:${f.name}`, name: f.name, type: f.type, size: f.size,
+                    // a file picked here is on hand; one carried over from a message or draft is fetched
+                    load: async () => f.file || new Blob([b64ToBytes(await ensureB64(f))], { type: f.type || '' }),
+                  })}>📎 {f.name}</button>
                 <button type="button" className="chip-x" aria-label={t('removeAttachment', { name: f.name })}
                   onClick={() => setFiles(files.filter((_, j) => j !== i))}>×</button>
               </li>
@@ -430,6 +437,8 @@ export default function Composer() {
         )}
       </div>}
 
+      {viewing && <Viewer key={viewing.k} item={viewing} onClose={() => setViewing(null)}
+        onError={(m) => setError(t('errorGeneric', { msg: m }))} />}
       {forwardBlocked && <p className="error" role="alert">{t('forwardBlocked')}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions compose-actions">

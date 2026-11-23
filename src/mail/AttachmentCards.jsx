@@ -47,7 +47,7 @@ function Thumb({ item, k }) {
   return <span className="acard-icon"><Icon name="file" size={40} /><span className="acard-ext">{extOf(item.name).toUpperCase() || '—'}</span></span>;
 }
 
-function Viewer({ item, onClose, onError }) {
+export function Viewer({ item, onClose, onError }) {
   const { t } = useI18n();
   const [view, setView] = useState({ status: 'loading' });
   const frame = useRef(null);

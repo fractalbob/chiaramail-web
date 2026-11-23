@@ -274,6 +274,12 @@ await must(page.getByLabel(/^ECS message/).isChecked(), 'ECS on by default for n
 await must(!(await page.getByLabel(/Let recipients forward it/).isChecked()), 'forwarding off by default');
 await page.locator('input[type=file]').setInputFiles(`${SHOTS}/agenda.txt`);
 await page.getByText(/ECS attachments you have stored: .* of your 1 GB\. Up to 25 MB per file/).waitFor();
+// an attached file opens while writing, like a received one
+await page.getByRole('button', { name: 'Open agenda.txt' }).click();
+await page.getByRole('dialog', { name: 'agenda.txt' }).locator('.aview-text', { hasText: 'Ordre du jour' }).waitFor();
+await page.keyboard.press('Escape');
+await page.getByRole('dialog', { name: 'agenda.txt' }).waitFor({ state: 'detached' });
+log('an attachment opens from the composer');
 // over the sender's allowance: refused, with an explanation
 await page.evaluate(() => localStorage.setItem('chiaramail.mock.quota', '10'));
 await page.getByRole('button', { name: 'Send' }).click();
