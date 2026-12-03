@@ -39,9 +39,14 @@ function Thumb({ item, k }) {
   const [url, setUrl] = useState(null);
   useEffect(() => {
     if (kindOf(item.name, item.type) !== 'image' || item.size > THUMB_MAX) return undefined;
-    let live = true; let u = null;
-    item.load().then((b) => { if (live) { u = URL.createObjectURL(typed(b, item.name, item.type)); setUrl(u); } }).catch(() => {});
-    return () => { live = false; if (u) URL.revokeObjectURL(u); };
+    let live = true; let u = null; let timer = null;
+    // A file added with a new edition may still be uploading when a recipient's
+    // open message shows that edition: try again a few times before giving up.
+    const attempt = (n) => item.load()
+      .then((b) => { if (live) { u = URL.createObjectURL(typed(b, item.name, item.type)); setUrl(u); } })
+      .catch(() => { if (live && n < 5) timer = setTimeout(() => attempt(n + 1), 2000 * 2 ** n); });
+    attempt(0);
+    return () => { live = false; clearTimeout(timer); if (u) URL.revokeObjectURL(u); };
   }, [k]); // eslint-disable-line react-hooks/exhaustive-deps -- the same file while k is the same
   if (url) return <img className="acard-thumb" src={url} alt="" />;
   return <span className="acard-icon"><Icon name="file" size={40} /><span className="acard-ext">{extOf(item.name).toUpperCase() || '—'}</span></span>;
