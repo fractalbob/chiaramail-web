@@ -297,6 +297,75 @@ test('at most 25 MB per file; several files add up', async () => {
   await assertFails(sendWithFiles(ctx(ALICE), 'm3', [{ name: 'n', type: 'x', size: -5 }, FILES[0]], sum(three)));
 });
 
+// ---- Files changed with a new edition (functions/ecs.js writes the message) ----
+// The function writes with admin rights; here the test does the same, then
+// checks what browsers may do with the files.
+async function seedEdited() {
+  await seedWithFile(); // slot 0: agenda.txt, 5 bytes
+  await env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore();
+    await updateDoc(doc(db, 'messages/m1'), {
+      edition: 2, attachments: [{ name: 'new.pdf', type: 'application/pdf', size: 8, slot: 1 }],
+      cur: { 1: 8 }, nextSlot: 2, stored: 13,
+    });
+    await setDoc(doc(db, 'usage/alice'), { bytes: 13 });
+  });
+}
+
+test('edited files: the sender uploads only the new edition’s files, at their slot and size', async () => {
+  await seedEdited();
+  await assertSucceeds(store(ALICE).ref('ecs/m1/1').put(new Uint8Array(8)));
+  await assertFails(store(ALICE).ref('ecs/m1/1').put(new Uint8Array(2048))); // bigger than declared
+  await assertFails(store(ALICE).ref('ecs/m1/2').put(new Uint8Array(8))); // not in the edition
+  await assertFails(store(ALICE).ref('ecs/m1/0').put(bytes)); // the old file isn't current any more
+  await assertFails(store(BOB).ref('ecs/m1/1').put(new Uint8Array(8)));
+});
+
+test('edited files: recipients get the current files only; the sender keeps the old ones', async () => {
+  await seedEdited();
+  await assertSucceeds(store(ALICE).ref('ecs/m1/1').put(new Uint8Array(8)));
+  await assertSucceeds(store(BOB).ref('ecs/m1/1').getMetadata());
+  await assertFails(store(BOB).ref('ecs/m1/0').getMetadata());
+  await assertSucceeds(store(ALICE).ref('ecs/m1/0').getMetadata());
+  await assertFails(store(EVE).ref('ecs/m1/1').getMetadata());
+});
+
+test('the first edition may record the message’s files, and only those', async () => {
+  const db = ctx(ALICE);
+  const ok = writeBatch(db);
+  ok.set(doc(db, 'messages/m1'), newMessage({ attachments: FILES, counted: true }));
+  ok.set(doc(db, 'messages/m1/editions/1'), { edition: 1, subject: 'Hello', body: 'First edition', attachments: FILES, savedAt: serverTimestamp() });
+  ok.set(doc(db, 'usage/alice'), { bytes: 5 });
+  await assertSucceeds(ok.commit());
+  const bad = writeBatch(db);
+  bad.set(doc(db, 'messages/m2'), newMessage({ attachments: FILES, counted: true }));
+  bad.set(doc(db, 'messages/m2/editions/1'), { edition: 1, subject: 'Hello', body: 'First edition', attachments: [{ name: 'other', type: 'x', size: 5 }], savedAt: serverTimestamp() });
+  bad.set(doc(db, 'usage/alice'), { bytes: 10 });
+  await assertFails(bad.commit());
+});
+
+test('edited files: browsers can’t write the server’s fields', async () => {
+  await seedEdited();
+  const db = ctx(ALICE);
+  await assertFails(updateDoc(doc(db, 'messages/m1'), { cur: { 1: 8, 5: 99999999 } }));
+  await assertFails(updateDoc(doc(db, 'messages/m1'), { stored: 0 }));
+  await assertFails(updateDoc(doc(db, 'messages/m1'), { nextSlot: 0 }));
+  await assertFails(setDoc(doc(db, 'messages/m9'), newMessage({ cur: { 0: 5 } })));
+});
+
+test('edited files: withdrawing frees every stored file, old ones included, once', async () => {
+  await seedEdited();
+  const db = ctx(ALICE);
+  const wrong = writeBatch(db); // only the current file's 8 bytes: refused
+  wrong.update(doc(db, 'messages/m1'), { withdrawn: true, body: '', updatedAt: serverTimestamp() });
+  wrong.set(doc(db, 'usage/alice'), { bytes: 5, freed: 'm1' });
+  await assertFails(wrong.commit());
+  const w = writeBatch(db);
+  w.update(doc(db, 'messages/m1'), { withdrawn: true, body: '', updatedAt: serverTimestamp() });
+  w.set(doc(db, 'usage/alice'), { bytes: 0, freed: 'm1' });
+  await assertSucceeds(w.commit());
+});
+
 // ---- ECS directory -----------------------------------------------------------
 
 test('ECS directory: list yourself only; look up one address; never browse', async () => {

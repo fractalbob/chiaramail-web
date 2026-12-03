@@ -93,6 +93,8 @@ export function watchMessage(id, cb, onErr) {
   });
 }
 // Attachment allowance, as in firestore.rules (tests may lower it).
+/** Attachments can change with a new edition, as in the Firebase version. */
+export const editAttachments = true;
 export const QUOTA = 1024 * 1024 * 1024;
 export const MAX_FILE = 25 * 1024 * 1024;
 const quota = () => Number(localStorage.getItem('chiaramail.mock.quota')) || QUOTA;
@@ -120,6 +122,7 @@ export async function createMessage(user, { recipients, subject, body, allowForw
   if (enc) db.messages[id].enc = 1;
   if (attachments.length) {
     db.messages[id].attachments = attachments.map((f) => ({ name: f.name, type: f.type || 'application/octet-stream', size: f.size }));
+    db.messages[id].editions[1].attachments = db.messages[id].attachments;
     db.usage ||= {};
     const used = db.usage[user.uid] || 0;
     const need = filesTotal(db.messages[id].attachments);
@@ -135,15 +138,19 @@ const FILES_KEY = 'chiaramail.mock.files';
 const loadFiles = () => { try { return JSON.parse(localStorage.getItem(FILES_KEY)) || {}; } catch { return {}; } };
 const saveFiles = (f) => localStorage.setItem(FILES_KEY, JSON.stringify(f));
 const toB64 = (bytes) => { let s = ''; bytes.forEach((b) => { s += String.fromCharCode(b); }); return btoa(s); };
-export async function uploadAttachments(id, files, onProgress) {
+// A file's slot (its name in storage); before any change of files, its position.
+const withSlots = (atts) => (atts || []).map((a, i) => ({ ...a, slot: Number.isInteger(a.slot) ? a.slot : i }));
+export async function uploadAttachments(id, files, onProgress, slots) {
   await later();
   const m = load().messages[id];
   if (!m || !isSender(m) || m.withdrawn) throw denied();
   const all = loadFiles();
   for (const [i, f] of files.entries()) {
+    const slot = slots?.[i] ?? i;
     const bytes = f.bytes instanceof Uint8Array ? f.bytes : new Uint8Array(await f.bytes.arrayBuffer());
-    if (bytes.length > MAX_FILE + 1024 || bytes.length > (m.attachments?.[i]?.size ?? 0) + 1024) throw denied();
-    all[`${id}/${i}`] = { type: f.type, data: toB64(bytes) };
+    const meta = withSlots(m.attachments).find((a) => a.slot === slot);
+    if (bytes.length > MAX_FILE + 1024 || !meta || bytes.length > meta.size + 1024) throw denied();
+    all[`${id}/${slot}`] = { type: f.type, data: toB64(bytes) };
   }
   saveFiles(all);
   onProgress?.(1);
@@ -152,6 +159,8 @@ export async function getAttachment(id, i) {
   await later();
   const m = load().messages[id];
   if (!m || !canRead(m) || m.withdrawn) throw denied();
+  // recipients: only the files of the current edition
+  if (!isSender(m) && !withSlots(m.attachments).some((a) => a.slot === i)) throw denied();
   const f = loadFiles()[`${id}/${i}`];
   if (!f) throw Object.assign(new Error('File not found.'), { code: 'storage/object-not-found' });
   return new Blob([Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0))], { type: f.type });
@@ -162,15 +171,42 @@ const removeFiles = (id) => {
   saveFiles(all);
 };
 
-export async function saveEdition(id, current, { subject, body }) {
+// As functions/ecs.js: with `attachments` ({ keep: slot } | { name, type, size })
+// the files change too; returns { edition, slots } for the new files.
+export async function saveEdition(id, current, { subject, body, attachments }) {
   await later();
   const db = load(); const m = db.messages[id];
   if (!m || !isSender(m) || m.withdrawn) throw denied();
   const next = m.edition + 1; const now = Date.now();
-  Object.assign(m, { subject, body, updatedAt: now, edition: next });
-  m.editions[next] = { edition: next, subject, body, savedAt: now };
+  const cur = withSlots(m.attachments);
+  const list = attachments || (cur.length ? cur.map((a) => ({ keep: a.slot })) : null);
+  if (!list) {
+    Object.assign(m, { subject, body, updatedAt: now, edition: next });
+    m.editions[next] = { edition: next, subject, body, savedAt: now };
+    save(db);
+    return next;
+  }
+  let slot = Number.isInteger(m.nextSlot) ? m.nextSlot : cur.length;
+  const slots = []; let added = 0;
+  const atts = list.map((a) => {
+    if (a.keep !== undefined) {
+      const kept = cur.find((x) => x.slot === a.keep);
+      if (!kept) throw new Error('No such attachment');
+      return kept;
+    }
+    const f = { name: a.name, type: a.type || 'application/octet-stream', size: a.size, slot: slot++ };
+    slots.push(f.slot); added += f.size;
+    return f;
+  });
+  db.usage ||= {};
+  const used = db.usage[m.senderUid] || 0;
+  if (added && used + added > quota()) throw new QuotaError(used, added);
+  const stored = Number.isInteger(m.stored) ? m.stored : (m.counted ? filesTotal(cur) : 0);
+  db.usage[m.senderUid] = used + added;
+  Object.assign(m, { subject, body, updatedAt: now, edition: next, attachments: atts, nextSlot: slot, stored: stored + added, counted: !!m.counted || added > 0 });
+  m.editions[next] = { edition: next, subject, body, attachments: atts, savedAt: now };
   save(db);
-  return next;
+  return { edition: next, slots };
 }
 export async function setAllowForward(id, allow) {
   await later();
@@ -182,7 +218,7 @@ export async function setAllowForward(id, allow) {
 const free = (db, m) => {
   if (!m.counted || m.withdrawn) return;
   db.usage ||= {};
-  db.usage[m.senderUid] = Math.max(0, (db.usage[m.senderUid] || 0) - filesTotal(m.attachments));
+  db.usage[m.senderUid] = Math.max(0, (db.usage[m.senderUid] || 0) - (Number.isInteger(m.stored) ? m.stored : filesTotal(m.attachments)));
 };
 export async function withdraw(id) {
   await later();

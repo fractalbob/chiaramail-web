@@ -14,7 +14,7 @@ export let ecsReady = false;
 /** True while signing in to the ECS server. */
 export let ecsPending = false;
 
-/** Attachments can change with a new edition (the ECS server; not yet the Firebase version). */
+/** Attachments can change with a new edition (the ECS server; the Firebase version does it through functions/ecs.js). */
 export const editAttachments = true;
 export const QUOTA = 1024 * 1024 * 1024;
 export const MAX_FILE = 25 * 1024 * 1024;

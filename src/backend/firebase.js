@@ -195,10 +195,16 @@ const fileMeta = (files) => files.map((f) => ({ name: f.name, type: f.type || 'a
 // ---- attachment allowance ----------------------------------------------------
 // Each sender may keep up to QUOTA bytes of ECS attachments stored at once;
 // usage/{uid}.bytes is their running total (enforced in firestore.rules).
+/** Attachments can change with a new edition (through the server function ecsEdition). */
+export const editAttachments = true;
 export const QUOTA = 1024 * 1024 * 1024;
 export const MAX_FILE = 25 * 1024 * 1024;
 const usageRef = (F, uid) => F.doc(F.db, 'usage', uid);
 const filesTotal = (atts) => (atts || []).reduce((n, a) => n + (a.size || 0), 0);
+// Bytes stored for a message: every file of every edition (`stored`, once its files have changed).
+const storedOf = (d) => (Number.isInteger(d.stored) ? d.stored : filesTotal(d.attachments));
+// How many files it has had in Storage (ecs/{id}/0 … nextSlot-1).
+const slotsOf = (d) => (Number.isInteger(d?.nextSlot) ? d.nextSlot : d?.attachments?.length || 0);
 export async function getUsage(uid) {
   const F = await loadFirestore();
   const s = await F.getDoc(usageRef(F, uid)).catch(() => null);
@@ -239,6 +245,7 @@ async function createMessage_(user, { recipients, subject, body, allowForward = 
   if (user.name) data.senderName = cut(user.name, 120);
   if (enc) data.enc = 1; // end-to-end encrypted: subject, body and attachment names are ciphertext
   const edition = { edition: 1, subject, body, savedAt: serverTimestamp() };
+  if (attachments.length) edition.attachments = fileMeta(attachments); // the edition's files, for the history
   if (!attachments.length) {
     const batch = writeBatch(db);
     batch.set(ref, data);
@@ -272,7 +279,7 @@ async function freeing(F, id, change) {
       if (d && d.counted && !d.withdrawn && d.senderUid) {
         const u = await tx.get(usageRef(F, d.senderUid));
         const used = u.exists() ? u.data().bytes || 0 : 0;
-        tx.set(usageRef(F, d.senderUid), { bytes: Math.max(0, used - filesTotal(d.attachments)), freed: id });
+        tx.set(usageRef(F, d.senderUid), { bytes: Math.max(0, used - storedOf(d)), freed: id });
       }
       change(tx, ref);
     });
@@ -287,13 +294,14 @@ async function freeing(F, id, change) {
 }
 
 // files: [{ name, type, bytes: Blob | Uint8Array }] in the same order as
-// createMessage's attachments. onProgress gets the fraction uploaded (0–1).
-async function uploadAttachments_(id, files, onProgress) {
+// createMessage's attachments, or, for a new edition, stored at `slots` (from
+// saveEdition). onProgress gets the fraction uploaded (0–1).
+async function uploadAttachments_(id, files, onProgress, slots) {
   const S = await loadStorage();
   const total = files.reduce((n, f) => n + (f.bytes.size ?? f.bytes.length), 0) || 1;
   const done = files.map(() => 0);
   await Promise.all(files.map((f, i) => new Promise((resolve, reject) => {
-    const task = S.uploadBytesResumable(fileRef(S, id, i), f.bytes, { contentType: f.type || 'application/octet-stream' });
+    const task = S.uploadBytesResumable(fileRef(S, id, slots?.[i] ?? i), f.bytes, { contentType: f.type || 'application/octet-stream' });
     task.on('state_changed', (snap) => {
       done[i] = snap.bytesTransferred;
       onProgress?.(done.reduce((a, b) => a + b, 0) / total);
@@ -312,7 +320,31 @@ async function removeFiles(id, count) {
   await Promise.all(Array.from({ length: count }, (_, i) => S.deleteObject(fileRef(S, id, i)).catch(() => {})));
 }
 
-async function saveEdition_(id, current, { subject, body }) {
+// The app's own server functions (Hosting rewrites /api/ecs/* to them).
+async function ecsApi(path, body) {
+  const token = await idToken();
+  if (!token) throw Object.assign(new Error('Not signed in'), { code: 'unauthenticated' });
+  const res = await fetch(`/api/ecs/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+  let json = {};
+  try { json = await res.json(); } catch { /* ignore */ }
+  if (json.error === 'quota') throw new QuotaError(json.used, json.need);
+  if (!res.ok) throw Object.assign(new Error(json.error || res.statusText), { status: res.status, code: json.error });
+  return json;
+}
+
+// A new edition. With `attachments` ({ keep: slot } | { name, type, size }),
+// or for a message that has files (so each edition records its files), the
+// server function writes it and returns { edition, slots }: where to upload
+// the new files. Otherwise the text alone changes, written from here.
+async function saveEdition_(id, current, { subject, body, attachments }) {
+  const list = attachments || (current.attachments?.length
+    ? current.attachments.map((a, i) => ({ keep: Number.isInteger(a.slot) ? a.slot : i }))
+    : null);
+  if (list) return ecsApi('edition', { id, subject, body, attachments: list });
   const { doc, writeBatch, serverTimestamp, increment, db, messages } = await loadFirestore();
   const ref = doc(messages, id);
   const next = current.edition + 1;
@@ -332,14 +364,14 @@ async function withdraw_(id) {
   const F = await loadFirestore();
   const snap = await F.getDoc(F.doc(F.messages, id));
   await freeing(F, id, (w, ref) => w.update(ref, { withdrawn: true, body: '', updatedAt: F.serverTimestamp() }));
-  await removeFiles(id, snap.data()?.attachments?.length || 0);
+  await removeFiles(id, slotsOf(snap.data()));
 }
 
 async function deleteMessage_(id, fileCount) {
   const F = await loadFirestore();
   const { doc, getDoc, getDocs, collection, deleteDoc, messages } = F;
   const ref = doc(messages, id);
-  const count = fileCount ?? ((await getDoc(ref).catch(() => null))?.data()?.attachments?.length || 0);
+  const count = fileCount ?? slotsOf((await getDoc(ref).catch(() => null))?.data());
   await removeFiles(id, count);
   const [eds, reads] = await Promise.all([
     getDocs(collection(ref, 'editions')),

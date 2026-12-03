@@ -32,6 +32,14 @@ Tick **ECS message** when writing (it sits just under the subject).
   in their inbox, with "Updated since you last read it" when it has changed.
 - **Edit and Withdraw.** The sender can edit or withdraw the message from
   inside it, and can see who has read which edition and every earlier edition.
+  An edit can also change the attachments: drop a file, add a new one or
+  replace one with a corrected version. Recipients then get only the new
+  edition's files; the old ones stay stored for the sender's history (and
+  count against the 1 GB) until the message is withdrawn or deleted. In the
+  Gmail web app the server function `ecsEdition` (`functions/ecs.js`, at
+  `/api/ecs/edition`) writes such an edition, since security rules alone
+  can't check the allowance; each file then has a slot (`ecs/{id}/{slot}`) and
+  the message lists the current ones in `cur`, which `storage.rules` reads.
 - **Attachments are stored with the content, not the email.** Up to 20 files,
   25 MB each, and **1 GB in total per sender** for all their ECS messages still
   stored. The composer shows how much is in use; withdrawing (or deleting) an

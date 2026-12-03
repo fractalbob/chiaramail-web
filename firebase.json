@@ -37,6 +37,13 @@
         }
       },
       {
+        "source": "/api/ecs/edition",
+        "function": {
+          "functionId": "ecsEdition",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

@@ -121,7 +121,10 @@ service cloud.firestore {
         && get(path).data.withdrawn == false
         && get(path).data.get('counted', false) == true
         && (!existsAfter(path) || getAfter(path).data.withdrawn == true)
-        && sumIs(get(path).data.attachments, get(p).data.bytes - request.resource.data.bytes);
+        // `stored`: every file of every edition, once its files have changed
+        // (written by the server function ecsEdition, never by a browser).
+        && (get(path).data.get('stored', -1) == get(p).data.bytes - request.resource.data.bytes
+            || sumIs(get(path).data.attachments, get(p).data.bytes - request.resource.data.bytes));
     }
 
     // ---- Old ChiaraMail (Android app, 2020): device registrations. ----------
@@ -252,8 +255,11 @@ service cloud.firestore {
       match /editions/{editionId} {
         allow read: if isSender(msg(id));
         allow create: if isSender(msgAfter(id))
-          && request.resource.data.keys().hasOnly(['edition', 'subject', 'body', 'savedAt'])
+          && request.resource.data.keys().hasOnly(['edition', 'subject', 'body', 'savedAt', 'attachments'])
           && request.resource.data.edition == msgAfter(id).edition
+          // the edition's files, as listed in the message itself
+          && (!('attachments' in request.resource.data)
+              || request.resource.data.attachments == msgAfter(id).get('attachments', null))
           && editionId == string(msgAfter(id).edition)
           && request.resource.data.subject is string
           && request.resource.data.body is string

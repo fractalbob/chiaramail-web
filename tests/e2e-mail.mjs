@@ -1,7 +1,7 @@
 // Browser walkthrough of the mail client against the stand-ins
 // (npm run build:mock && npx vite preview), e.g. BASE=http://localhost:4174 node tests/e2e-mail.mjs shots
 import { chromium } from 'playwright';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, readFileSync } from 'node:fs';
 const BASE = process.env.BASE || 'http://localhost:4173';
 const SHOTS = process.argv[2] || 'shots';
 const log = (...a) => console.log('✔', ...a);
@@ -967,6 +967,38 @@ await must(!(await page.getByRole('button', { name: 'Download agenda.txt' }).cou
 await must(!(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('chiaramail.mock.files') || '{}')).length)), 'stored files erased on withdraw');
 await must(!(await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('chiaramail.mock.db')).usage || {}).reduce((a, b) => a + b, 0))), 'withdrawing gives the space back');
 log('withdraw erases the live text for readers');
+
+// ---- Attachments change with a new edition (the Firebase version too)
+writeFileSync(`${SHOTS}/minutes.txt`, 'Compte rendu\nBudget voté\n');
+await connectAs('alice@example.com');
+await page.getByRole('link', { name: 'Compose' }).click();
+await page.getByRole('combobox', { name: 'To' }).fill('bob@example.com');
+await page.getByLabel('Subject', { exact: true }).fill('Papers for Thursday');
+await page.getByLabel('Message', { exact: true }).fill('The papers are attached.');
+await page.locator('input[type=file]').setInputFiles(`${SHOTS}/agenda.txt`);
+await send();
+await page.locator('.live-block').getByRole('button', { name: 'Download agenda.txt' }).waitFor();
+await page.getByRole('button', { name: 'Edit' }).click();
+await page.locator('.live-edit').getByRole('button', { name: 'Remove agenda.txt' }).click();
+await page.locator('.live-edit input[type=file]').setInputFiles(`${SHOTS}/minutes.txt`);
+await page.locator('.live-edit [role=textbox]').fill('The minutes replace the agenda.');
+await page.getByRole('button', { name: 'Save new edition' }).click();
+await page.getByText('Edition 2 saved.').waitFor();
+await page.locator('.live-block').getByRole('button', { name: 'Download minutes.txt' }).waitFor();
+await must(!(await page.evaluate(() => [...document.querySelectorAll('.live-block .acard')].some((c) => !c.closest('.editions') && c.textContent.includes('agenda.txt')))), 'old file gone from the current edition');
+await page.locator('.live-details summary', { hasText: 'Editions' }).click();
+await page.locator('.editions summary', { hasText: 'Edition 1' }).click();
+await page.locator('.editions').getByRole('button', { name: 'Download agenda.txt' }).waitFor();
+log('sender replaces an attachment with a new edition; the old one stays in the history');
+await connectAs('bob@example.com');
+await openRow('Papers for Thursday');
+await page.getByText('The minutes replace the agenda.').waitFor();
+const [minDl] = await Promise.all([page.waitForEvent('download'), page.locator('.live-block').getByRole('button', { name: 'Download minutes.txt' }).click()]);
+await must(minDl.suggestedFilename() === 'minutes.txt', 'new attachment downloads');
+await must(readFileSync(await minDl.path(), 'utf8').startsWith('Compte rendu'), 'new attachment decrypts');
+await must(!(await page.getByRole('button', { name: 'Download agenda.txt' }).count()), 'recipient no longer sees the old file');
+await must(!(await page.locator('.live-details', { hasText: 'Editions' }).count()), 'recipient has no edition history');
+log('recipient gets the new attachment, not the old one');
 
 // ---- Formatting: bold, italic, lists, links; pasted styles are stripped
 await connectAs('alice@example.com');

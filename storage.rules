@@ -4,7 +4,8 @@ rules_version = '2';
 // They are stored with the message body instead of travelling in the email,
 // at ecs/{messageId}/{index}. Access follows the message in Firestore:
 // only its sender and listed recipients can fetch them, only the sender can
-// add or remove them, and nobody can fetch them once it's withdrawn.
+// add or remove them, and nobody can fetch them once it's withdrawn. A new
+// edition can change the files: they are then at ecs/{messageId}/{slot}.
 service firebase.storage {
   match /b/{bucket}/o {
 
@@ -36,17 +37,31 @@ service firebase.storage {
         return verified() && request.auth.token.email.lower() in msg().recipients;
       }
 
-      allow get: if (isSender() || isRecipient()) && msg().withdrawn == false;
+      // A file of the current edition. Once a message's files have changed
+      // (functions/ecs.js), `cur` maps each current file's name (its slot) to
+      // its size; before that, the files are named by their position.
+      function legacy() {
+        return !('cur' in msg())
+          && file.matches('[0-9]{1,2}')
+          && int(file) < msg().get('attachments', []).size();
+      }
+      function current() {
+        return legacy() || ('cur' in msg() && file in msg().cur);
+      }
+
+      // Recipients: the files of the current edition. The sender: those of
+      // earlier editions too.
+      allow get: if (isSender() || (isRecipient() && current())) && msg().withdrawn == false;
 
       allow create: if isSender()
         && msg().withdrawn == false
-        && file.matches('[0-9]{1,2}')
-        && int(file) < msg().get('attachments', []).size()
+        && file.matches('[0-9]{1,3}')
         // At most 25 MB per file, and no bigger than the size declared in the
         // message (which counts against the sender's 1 GB, see firestore.rules).
         // Encryption adds 28 bytes; 1 KB of slack covers it.
         && request.resource.size <= 25 * 1024 * 1024 + 1024
-        && request.resource.size <= msg().attachments[int(file)]['size'] + 1024;
+        && ((legacy() && request.resource.size <= msg().attachments[int(file)]['size'] + 1024)
+            || ('cur' in msg() && file in msg().cur && request.resource.size <= msg().cur[file] + 1024));
 
       allow delete: if isSender();
     }
