@@ -149,7 +149,12 @@ await must(!(await page.locator('.rchip').count()), 'new message has no recipien
 await page.getByRole('combobox', { name: 'To' }).fill('carol@example.com');
 await page.getByLabel('Subject', { exact: true }).fill('Second thought');
 await page.getByLabel('Message', { exact: true }).fill('Another draft');
-await page.getByText('Draft saved').waitFor({ timeout: 10000 });
+// Compose again at once, before the draft was saved: it's saved on the way out,
+// and the new message's address doesn't pick up the old draft
+await page.getByRole('link', { name: 'Compose' }).click();
+await waitValue(page.getByLabel('Subject', { exact: true }), (v) => v === '', 'new message after a quick switch');
+await page.waitForTimeout(3000);
+await must(!page.url().includes('draft='), 'new message address has no draft in it');
 await draftsFolder.click();
 await page.locator('.trow', { hasText: 'Unfinished thought' }).waitFor();
 await page.locator('.trow', { hasText: 'Second thought' }).waitFor();

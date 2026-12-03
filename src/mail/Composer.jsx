@@ -236,9 +236,11 @@ export default function Composer() {
         draftIdRef.current = res.id;
         lastSavedRef.current = v.snapshot;
         setSaveState('saved');
-        // Keep the draft in the address, so a reload resumes it.
+        // Keep the draft in the address, so a reload resumes it. Not once this
+        // composer has closed: a save finishing after Compose was pressed again
+        // would put the old draft in the new message's address.
         const u = new URL(window.location.href);
-        if (u.searchParams.get('draft') !== res.id) { u.searchParams.set('draft', res.id); window.history.replaceState(window.history.state, '', u.pathname + u.search); }
+        if (mountedRef.current && u.searchParams.get('draft') !== res.id) { u.searchParams.set('draft', res.id); window.history.replaceState(window.history.state, '', u.pathname + u.search); }
         mail.refreshCounts();
       } catch (e) {
         if (!mail.handle(e)) setSaveState('error');
