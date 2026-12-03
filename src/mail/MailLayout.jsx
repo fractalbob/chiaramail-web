@@ -253,7 +253,9 @@ export default function MailLayout() {
           <Route path="/mail/drafts" element={<DraftList />} />
           <Route path="/mail/:folder" element={<ThreadList />} />
           <Route path="/mail/:folder/:threadId" element={<ThreadView />} />
-          <Route path="/compose" element={<Composer />} />
+          {/* A fresh composer each time Compose is pressed, even from the composer:
+              the draft being written is saved, and a new one starts. */}
+          <Route path="/compose" element={<Composer key={loc.key} />} />
           <Route path="*" element={<Navigate to="/mail/inbox" replace />} />
         </Routes>
       </section>
