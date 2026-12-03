@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChiaraMail — Own the email you send. Indefinitely.</title>
+<meta name="description" content="ChiaraMail ECS messages let you correct, withdraw and control an email after you send it. Recipients read them free, with no account.">
+<style>
+  :root{
+    --navy:#14213D; --ink:#2D3748; --muted:#5A6577; --paper:#FFFFFF; --wash:#F5F7FA;
+    --line:#DDE3EA; --orange:#E8731A; --teal:#1F9E8F; --blue:#2F5D8A;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--paper);line-height:1.6;font-size:17px}
+  a{color:var(--blue)}
+  .wrap{max-width:960px;margin:0 auto;padding:0 24px}
+  header.bar{border-bottom:1px solid var(--line)}
+  header.bar .wrap{display:flex;align-items:center;justify-content:space-between;height:64px}
+  .brand{font-size:22px;font-weight:700;color:var(--navy);text-decoration:none;letter-spacing:.2px}
+  .brand span{font-weight:400}
+  .stripe{height:6px;background:linear-gradient(90deg,var(--orange) 0 30%,var(--teal) 30% 100%)}
+  .btn{display:inline-block;padding:12px 22px;border-radius:8px;font-weight:600;text-decoration:none;font-size:16px}
+  .btn.primary{background:var(--orange);color:#fff}
+  .btn.primary:hover{background:#CF6313}
+  .btn.ghost{border:1.5px solid var(--navy);color:var(--navy)}
+  .btn.ghost:hover{background:var(--wash)}
+  .btn.small{padding:8px 16px;font-size:15px}
+  .hero{padding:72px 0 56px}
+  .hero h1{font-size:44px;line-height:1.15;color:var(--navy);margin:0 0 18px;max-width:760px}
+  .hero p.lead{font-size:20px;color:var(--muted);max-width:680px;margin:0 0 28px}
+  .hero .ctas{display:flex;gap:14px;flex-wrap:wrap}
+  .note{font-size:15px;color:var(--muted);margin-top:16px}
+  section{padding:56px 0;border-top:1px solid var(--line)}
+  section.alt{background:var(--wash)}
+  h2{font-size:30px;color:var(--navy);margin:0 0 12px;line-height:1.2}
+  .kicker{font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--orange);margin:0 0 8px}
+  .sub{color:var(--muted);max-width:680px;margin:0 0 32px}
+  .flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:14px;align-items:stretch}
+  .flow .step{background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px}
+  .flow .step.dark{background:var(--navy);border-color:var(--navy);color:#D7DEEA}
+  .flow .step.dark h3{color:#fff}
+  .flow h3{margin:0 0 6px;font-size:18px;color:var(--navy)}
+  .flow p{margin:0;font-size:15.5px}
+  .flow .arrow{align-self:center;color:var(--teal);font-size:28px;font-weight:700}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px}
+  .card h3{margin:0 0 6px;font-size:18px;color:var(--navy)}
+  .card p{margin:0;font-size:15.5px;color:var(--ink)}
+  .tick{display:inline-block;width:26px;height:26px;border-radius:50%;background:var(--teal);color:#fff;text-align:center;line-height:26px;font-size:15px;font-weight:700;margin-bottom:10px}
+  ul.plain{padding-left:20px;margin:0}
+  ul.plain li{margin:6px 0}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:36px}
+  .award{display:flex;gap:18px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-top:28px}
+  .award .medal{flex:none;width:54px;height:54px;border-radius:50%;background:#F4E04D;box-shadow:inset 0 -6px 0 rgba(0,0,0,.08)}
+  .award p{margin:0;font-size:15.5px}
+  .pilot{background:var(--navy);color:#D7DEEA;border-radius:16px;padding:40px}
+  .pilot h2{color:#fff}
+  .pilot .btn.ghost{border-color:#fff;color:#fff}
+  .pilot .btn.ghost:hover{background:rgba(255,255,255,.08)}
+  .pilot .ctas{display:flex;gap:14px;flex-wrap:wrap;margin-top:24px}
+  footer{padding:32px 0 48px;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
+  footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+  @media (max-width:760px){
+    body{font-size:16px}
+    .hero{padding:48px 0 40px}
+    .hero h1{font-size:32px}
+    .hero p.lead{font-size:18px}
+    .flow{grid-template-columns:1fr}
+    .flow .arrow{transform:rotate(90deg);justify-self:center}
+    .grid,.two{grid-template-columns:1fr}
+    .pilot{padding:28px}
+  }
+</style>
+</head>
+<body>
+
+<div class="stripe"></div>
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="/about.html">Chiara<span>Mail</span></a>
+    <a class="btn ghost small" href="https://app.chiaramail.com/">Open ChiaraMail</a>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <p class="kicker">ECS messages</p>
+    <h1>Own the email you send. Indefinitely.</h1>
+    <p class="lead">With ChiaraMail, a message you have sent stays yours. Correct it, replace an attachment, withdraw it or stop it being forwarded, even after it has reached the recipient's inbox.</p>
+    <div class="ctas">
+      <a class="btn primary" href="https://app.chiaramail.com/">Try it with your Gmail account</a>
+      <a class="btn ghost" href="#pilot">Free pilot for law firms</a>
+    </div>
+    <p class="note">Did you receive an ECS message? Just click <b>Read the message</b> in the email. Reading is always free, and you don't need a ChiaraMail account.</p>
+  </div>
+
+  <section class="alt">
+    <div class="wrap">
+      <p class="kicker">How it works</p>
+      <h2>The envelope travels. The content stays put.</h2>
+      <p class="sub">ECS stands for <b>Envelope-Content Splitting</b>. An ordinary email carries everything with it, and once it's sent, it's out of your hands. An ECS message splits in two.</p>
+      <div class="flow">
+        <div class="step">
+          <h3>1. You write</h3>
+          <p>You write as usual and tick <b>ECS</b>. The text and attachments are encrypted on your own device before they leave it.</p>
+        </div>
+        <div class="arrow" aria-hidden="true">→</div>
+        <div class="step dark">
+          <h3>2. Content server</h3>
+          <p>The encrypted content is stored on the ChiaraMail server. Only the recipients hold the key, so even ChiaraMail can't read it.</p>
+        </div>
+        <div class="arrow" aria-hidden="true">→</div>
+        <div class="step">
+          <h3>3. The recipient</h3>
+          <p>The email itself carries only the envelope and a <b>Read the message</b> link. The content is never sitting in anyone's inbox.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <p class="kicker">What the sender can do</p>
+      <h2>After you press Send, you're still in control</h2>
+      <p class="sub">Because the content stays on the server, every change you make is what the recipient sees the next time they open the message.</p>
+      <div class="grid">
+        <div class="card"><div class="tick">✓</div><h3>Correct it</h3><p>Fix a figure, a date or a wrong draft after the message has gone out.</p></div>
+        <div class="card"><div class="tick">✓</div><h3>Replace attachments</h3><p>Swap in the corrected version of a document, so nobody works from the old one.</p></div>
+        <div class="card"><div class="tick">✓</div><h3>Withdraw it</h3><p>Sent to the wrong person? Withdraw the message and its content is gone.</p></div>
+        <div class="card"><div class="tick">✓</div><h3>Control forwarding</h3><p>Decide, message by message, whether recipients may forward it.</p></div>
+        <div class="card"><div class="tick">✓</div><h3>Keep a record</h3><p>Every edition is kept, so you have a history of what was sent and when it changed.</p></div>
+        <div class="card"><div class="tick">✓</div><h3>See when it's read</h3><p>Read receipts show when each recipient opened the message, and which edition they saw.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt">
+    <div class="wrap two">
+      <div>
+        <p class="kicker">For recipients</p>
+        <h2>Nothing to install, nothing to pay</h2>
+        <ul class="plain">
+          <li>Reading ECS messages is always free.</li>
+          <li>Recipients don't need ChiaraMail. They click <b>Read the message</b> and open it on a secure web page.</li>
+          <li>They always see the latest edition the sender saved.</li>
+          <li>Each message says whether the sender allows forwarding and that read receipts are on.</li>
+        </ul>
+      </div>
+      <div>
+        <p class="kicker">Privacy</p>
+        <h2>Your mailbox stays yours</h2>
+        <ul class="plain">
+          <li>ChiaraMail works in your browser, connected to your own Gmail account through Google's sign-in. Your mail goes between your browser and Google and is never copied to ChiaraMail's servers.</li>
+          <li>ECS content is encrypted on your device, so the server stores only content it cannot read.</li>
+          <li>ChiaraMail has passed Google's security review for Gmail access.</li>
+          <li><a href="/privacy.html">Read the privacy policy</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="wrap">
+      <div class="award">
+        <div class="medal" aria-hidden="true"></div>
+        <p><b>International CES 2014 Innovations Design and Engineering Awards Honoree.</b> ECS has been in development for over a decade. Today's ChiaraMail works with Gmail in any modern browser, with an Outlook add-in for pilot firms.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="pilot">
+    <div class="wrap">
+      <div class="pilot">
+        <p class="kicker">For small law firms</p>
+        <h2>Join the free pilot</h2>
+        <p>Probate and trust administration, guardianships and conservatorships, divorce and custody: matters that run for months or years mean drafts, accountings and documents that change along the way, sent to clients, families, fiduciaries, experts and opposing counsel. With ECS, the document in their inbox is always the current one, a message sent to the wrong address can be withdrawn, and you keep a record of every edition.</p>
+        <p>ChiaraMail is free for a small number of founding firms during the pilot. Recipients are always free.</p>
+        <div class="ctas">
+          <a class="btn primary" href="mailto:ruomini@gmail.com?subject=ChiaraMail%20pilot">Ask about the pilot</a>
+          <a class="btn ghost" href="https://app.chiaramail.com/">Try it now</a>
+        </div>
+        <p class="note" style="color:#AAB6C8">Robert Uomini · reply by email to set up a video call</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© ChiaraMail · Robert Uomini</span>
+    <span><a href="https://app.chiaramail.com/">Open ChiaraMail</a> · <a href="/privacy.html">Privacy</a></span>
+  </div>
+</footer>
+
+</body>
+</html>
