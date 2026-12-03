@@ -155,6 +155,13 @@ await page.getByRole('link', { name: 'Compose' }).click();
 await waitValue(page.getByLabel('Subject', { exact: true }), (v) => v === '', 'new message after a quick switch');
 await page.waitForTimeout(3000);
 await must(!page.url().includes('draft='), 'new message address has no draft in it');
+// the Subject box offers the subjects of recent drafts and sent mail, newest first
+await page.getByLabel('Subject', { exact: true }).focus();
+await page.waitForFunction(() => [...document.querySelectorAll('#subject-list option')].map((o) => o.value).includes('Second thought'));
+const offered = await page.$$eval('#subject-list option', (os) => os.map((o) => o.value));
+await must(offered.indexOf('Second thought') < offered.indexOf('Unfinished thought'), 'newest subject first');
+await must(offered.includes('Framing quote') && !offered.some((x) => /^re:/i.test(x)), 'drafts offered, replies left out');
+log('the Subject box offers recent subjects');
 await draftsFolder.click();
 await page.locator('.trow', { hasText: 'Unfinished thought' }).waitFor();
 await page.locator('.trow', { hasText: 'Second thought' }).waitFor();

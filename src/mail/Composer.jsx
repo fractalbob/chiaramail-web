@@ -18,6 +18,7 @@ import { cachedContacts, refreshContacts, rememberRecipients } from './contacts.
 import { useSignature, signatureBlock } from './signature.js';
 import Icon from './icons.jsx';
 import { Viewer } from './AttachmentCards.jsx';
+import { recentSubjects, rememberSubject } from './subjects.js';
 
 const MAX_TOTAL = 24 * 1024 * 1024; // what Gmail lets an ordinary email (or a draft) carry
 const MAX_ECS_FILE = backend.MAX_FILE; // ECS attachments skip the email: per-file limit (see storage.rules)
@@ -69,6 +70,7 @@ export default function Composer() {
   const [saveState, setSaveState] = useState('idle'); // idle | saving | saved | error
   const draftIdRef = useRef(draftParam);
   const doneRef = useRef(false); // sent or discarded: stop saving
+  const mountedRef = useRef(true);
   const baselineRef = useRef(null);
   const lastSavedRef = useRef(null);
   const chainRef = useRef(Promise.resolve());
@@ -76,7 +78,8 @@ export default function Composer() {
   const latestRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(null); // % of ECS attachments uploaded
-  const [viewing, setViewing] = useState(null);    // the attached file open in the viewer
+  const [viewing, setViewing] = useState(null);
+  const [subjects, setSubjects] = useState([]); // recent subjects offered in the Subject box    // the attached file open in the viewer
   const [error, setError] = useState('');
   const bodyRef = useRef(null);
   const [contacts, setContacts] = useState(() => cachedContacts(me));
@@ -235,6 +238,7 @@ export default function Composer() {
           : await gmail.createDraft(raw, v.thread?.threadId);
         draftIdRef.current = res.id;
         lastSavedRef.current = v.snapshot;
+        rememberSubject(v.subject);
         setSaveState('saved');
         // Keep the draft in the address, so a reload resumes it. Not once this
         // composer has closed: a save finishing after Compose was pressed again
@@ -263,8 +267,9 @@ export default function Composer() {
     return () => clearTimeout(timer);
   }, [snapshot, ready, ecsAuto]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+  // the Subject box's suggestions, fetched ahead so they're there on the first click
+  useEffect(() => { recentSubjects().then((l) => { if (mountedRef.current) setSubjects(l); }).catch(() => {}); }, []);
 
   // Leaving the page with unsaved changes: save them.
   useEffect(() => () => {
@@ -353,6 +358,7 @@ export default function Composer() {
         references: thread?.references || undefined,
       });
       const res = await gmail.sendRaw(raw, thread?.threadId);
+      rememberSubject(subject);
       if (draftIdRef.current) await gmail.deleteDraft(draftIdRef.current).catch(() => {});
       rememberRecipients(me, [...toL, ...ccL, ...bccL]);
       mail.refreshCounts();
@@ -391,7 +397,11 @@ export default function Composer() {
       {showBcc && changeable && <p id="bcc-help" className="help">{t('bccNotLive')}</p>}
       <div className="field">
         <label htmlFor="subject">{t('subject')}</label>
-        <input id="subject" type="text" maxLength={300} value={subject} onChange={(e) => setSubject(e.target.value)} />
+        {/* Recent subjects (drafts and sent mail) to pick from, instead of the browser's own memory. */}
+        <input id="subject" type="text" maxLength={300} value={subject} onChange={(e) => setSubject(e.target.value)}
+          list={subjects.length ? 'subject-list' : undefined} autoComplete="off"
+          onFocus={() => { recentSubjects().then((l) => { if (mountedRef.current) setSubjects(l); }).catch(() => {}); }} />
+        <datalist id="subject-list">{subjects.map((x) => <option key={x} value={x} />)}</datalist>
       </div>
       {/* Above the message, so the choice is in view from the start. */}
       {!backend.ecsReady && <p className="help ecs-soon">{t(backend.ecsPending ? 'ecsConnecting' : 'ecsSoon')}</p>}
